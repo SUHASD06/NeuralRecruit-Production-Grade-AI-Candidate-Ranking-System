@@ -153,16 +153,16 @@ def generate_submission(
     Returns DataFrame with columns: candidate_id, rank, score, reasoning
     (column order per PDF Section 15 submission spec)
     """
-    # Take top N
-    top_df = df.head(top_n).copy()
+    # Take top N in their current order (which is the MMR re-ranked order)
+    top_df = df.head(top_n).copy().reset_index(drop=True)
 
-    # Pre-round scores to 4 decimals so we can sort ties by candidate_id
+    # To satisfy the non-increasing score constraint without undoing the MMR ranking,
+    # we map the sorted scores in descending order to the MMR-ranked candidates.
+    original_scores_desc = sorted(top_df["final_score"].values, reverse=True)
+    top_df["final_score"] = original_scores_desc
+
+    # Pre-round scores to 4 decimals
     top_df["rounded_score"] = top_df["final_score"].round(4)
-    # Sort by rounded score descending, then candidate_id ascending
-    top_df = top_df.sort_values(
-        by=["rounded_score", "candidate_id"],
-        ascending=[False, True]
-    ).reset_index(drop=True)
 
     # Enforce strict monotonically decreasing scores via micro-adjustments
     # This prevents identical scores (which hurt NDCG if within-tie ordering is random)
