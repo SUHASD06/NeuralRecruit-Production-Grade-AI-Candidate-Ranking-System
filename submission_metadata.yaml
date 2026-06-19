@@ -1,0 +1,71 @@
+# Submission Metadata — Redrob AI Candidate Ranker
+# Fill all fields completely before submission
+
+team_name: "AI_Ranker_Team"
+submission_number: 1  # 1, 2, or 3 (max 3 total)
+
+primary_contact:
+  name: "Suhas"
+  email: "suhas@example.com"
+  phone: "+91-9999999999"
+
+team_members:
+  - name: "Suhas"
+    email: "suhas@example.com"
+    role: "ML Lead"
+
+# ============================================================================
+# Code and reproducibility
+# ============================================================================
+github_repo: "https://github.com/suhas/AI_Ranker"
+sandbox_link: "https://ai-ranker.streamlit.app"
+reproduce_command: "python rank.py --candidates ./data/candidates.jsonl --out ./submission.csv"
+
+# ============================================================================
+# Compute environment
+# ============================================================================
+compute:
+  platform: "Windows Local PC"
+  cpu_cores: 8
+  ram_gb: 16
+  python_version: "3.11.9"
+  os: "Windows 11"
+  uses_gpu_for_inference: false
+  has_network_during_ranking: false
+  pre_computation_required: true
+  pre_computation_time_minutes: 30
+
+# ============================================================================
+# AI tools declaration
+# ============================================================================
+ai_tools_used:
+  - "Gemini"
+  - "Cursor"
+
+ai_usage_summary: |
+  Used Gemini 3.5 Flash for code structure, architectural planning, and refactoring.
+  Used Cursor for code navigation and editing. No candidate data was sent to external LLMs.
+
+# ============================================================================
+# Methodology summary
+# ============================================================================
+methodology_summary: |
+  A 3-layer candidate ranking system:
+  Layer 1 (Offline): Precomputes 384-dimensional dual embeddings (SentenceTransformers MiniLM) 
+  separately for candidate profile text and career descriptions, combined with BM25 lexical scores.
+  Layer 2 (Scoring): Features extracted across 5 families: (1) Semantic hybrid retrieval,
+  (2) NLP career evidence (production deployment keyword matching), (3) 7 trust/honeypot detectors,
+  (4) Logistics fit (location/notice period/comp), and (5) 23 platform behavioral signals.
+  Layer 3 (LTR): Trains a LightGBM LambdaRank model on weak labels derived from rule-based
+  composite scores. Inference ranks 100K candidates on CPU in <100 seconds. Top 10 are validated
+  against strict quality gates, and final top 100 are diversified using MMR.
+
+# ============================================================================
+# Declarations
+# ============================================================================
+declarations:
+  read_submission_spec: true
+  code_is_original_work: true
+  no_collusion: true
+  honeypot_check_done: true
+  reproduction_tested: true

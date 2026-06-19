@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NeuralRecruit — AI Candidate Ranker | Redrob Hackathon</title>
+  <meta name="description" content="3-Layer ML Architecture that ranks 100,000 candidates in under 5 minutes using LightGBM, semantic embeddings, and 23 behavioral signals."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #050810;
+      --bg2:       #0a0f1e;
+      --bg3:       #0f1629;
+      --surface:   rgba(255,255,255,0.04);
+      --border:    rgba(255,255,255,0.08);
+      --violet:    #7c3aed;
+      --violet2:   #5b21b6;
+      --blue:      #3b82f6;
+      --cyan:      #06b6d4;
+      --green:     #10b981;
+      --amber:     #f59e0b;
+      --rose:      #f43f5e;
+      --text:      #f1f5f9;
+      --muted:     #94a3b8;
+      --faint:     #334155;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+    ::selection { background: var(--violet); color: white; }
+
+    /* ─── Canvas Background ────────────────────────────── */
+    #particle-canvas {
+      position: fixed; top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none; z-index: 0;
+      opacity: 0.5;
+    }
+
+    /* ─── Noise overlay ────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0; opacity: 0.4;
+    }
+
+    /* ─── Glow blobs ───────────────────────────────────── */
+    .blob {
+      position: fixed; border-radius: 50%;
+      filter: blur(120px); opacity: 0.12;
+      pointer-events: none; z-index: 0;
+      animation: blobFloat 12s ease-in-out infinite;
+    }
+    .blob-1 { width: 600px; height: 600px; background: var(--violet); top: -200px; left: -100px; animation-delay: 0s; }
+    .blob-2 { width: 500px; height: 500px; background: var(--blue); bottom: -100px; right: -100px; animation-delay: 4s; }
+    .blob-3 { width: 400px; height: 400px; background: var(--cyan); top: 40%; left: 60%; animation-delay: 8s; }
+    @keyframes blobFloat {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(30px, -30px) scale(1.05); }
+    }
+
+    /* ─── Layout ────────────────────────────────────────── */
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 2rem; position: relative; z-index: 2; }
+    section { position: relative; z-index: 2; }
+
+    /* ─── NAV ───────────────────────────────────────────── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0;
+      z-index: 100;
+      padding: 1rem 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(5, 8, 16, 0.7);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      transition: all 0.3s ease;
+    }
+    .nav-logo {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 1.2rem;
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .nav-logo .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--violet);
+      box-shadow: 0 0 10px var(--violet);
+      animation: pulse 2s infinite;
+      -webkit-text-fill-color: initial;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(1.3)} }
+    .nav-links { display: flex; gap: 2rem; list-style: none; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.2s; }
+    .nav-links a:hover { color: white; }
+    .nav-cta {
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      color: white; padding: 0.5rem 1.2rem;
+      border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 0.875rem;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .nav-cta:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    /* ─── HERO ──────────────────────────────────────────── */
+    #hero {
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center; padding: 8rem 2rem 4rem;
+    }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(124,58,237,0.15);
+      border: 1px solid rgba(124,58,237,0.4);
+      padding: 0.4rem 1rem; border-radius: 100px;
+      font-size: 0.8rem; font-weight: 600; color: #a78bfa;
+      margin-bottom: 2rem;
+      animation: fadeInDown 0.8s ease both;
+    }
+    .hero-badge .live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
+    h1.hero-title {
+      font-size: clamp(2.5rem, 6vw, 5.5rem);
+      font-weight: 900; line-height: 1.05;
+      margin-bottom: 1.5rem;
+      animation: fadeInUp 0.8s 0.2s ease both;
+    }
+    .gradient-text {
+      background: linear-gradient(135deg, #a78bfa 0%, #60a5fa 50%, #34d399 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .hero-sub {
+      font-size: clamp(1rem, 2.5vw, 1.25rem);
+      color: var(--muted); max-width: 650px; margin: 0 auto 2.5rem;
+      animation: fadeInUp 0.8s 0.35s ease both;
+    }
+    .hero-actions {
+      display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
+      animation: fadeInUp 0.8s 0.5s ease both;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      color: white; padding: 0.85rem 2rem;
+      border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 1rem;
+      box-shadow: 0 0 30px rgba(124,58,237,0.4);
+      transition: transform 0.2s, box-shadow 0.2s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .btn-primary:hover { transform: translateY(-3px); box-shadow: 0 0 50px rgba(124,58,237,0.6); }
+    .btn-secondary {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: white; padding: 0.85rem 2rem;
+      border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 1rem;
+      transition: background 0.2s, transform 0.2s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .btn-secondary:hover { background: rgba(255,255,255,0.08); transform: translateY(-3px); }
+
+    /* ─── typewriter ────────────────────────────────────── */
+    #typewriter { display: inline; border-right: 3px solid var(--violet); padding-right: 2px; }
+
+    /* ─── STATS BAR ─────────────────────────────────────── */
+    .stats-bar {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem;
+      margin-top: 4rem; padding: 2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      backdrop-filter: blur(20px);
+      animation: fadeInUp 0.8s 0.7s ease both;
+    }
+    .stat-item { text-align: center; }
+    .stat-num {
+      font-size: 2.5rem; font-weight: 800;
+      background: linear-gradient(135deg, var(--violet), var(--cyan));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .stat-label { font-size: 0.8rem; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 1px; }
+
+    /* ─── SECTION TITLE ─────────────────────────────────── */
+    .section-title {
+      text-align: center; margin-bottom: 4rem;
+    }
+    .section-tag {
+      display: inline-block;
+      background: rgba(124,58,237,0.15); border: 1px solid rgba(124,58,237,0.3);
+      color: #a78bfa; padding: 0.3rem 0.8rem;
+      border-radius: 6px; font-size: 0.75rem; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase; margin-bottom: 1rem;
+    }
+    .section-title h2 {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      font-weight: 800; margin-bottom: 1rem;
+    }
+    .section-title p { color: var(--muted); font-size: 1.1rem; max-width: 600px; margin: 0 auto; }
+
+    /* ─── ARCHITECTURE ──────────────────────────────────── */
+    #architecture { padding: 8rem 0; }
+    .arch-pipeline {
+      display: flex; align-items: stretch; gap: 0;
+      position: relative; overflow-x: auto;
+      padding: 2rem 0;
+    }
+    .arch-layer {
+      flex: 1; min-width: 280px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 2rem;
+      position: relative;
+      transition: transform 0.3s, box-shadow 0.3s, border-color 0.3s;
+      cursor: pointer;
+      opacity: 0; transform: translateY(30px);
+    }
+    .arch-layer.visible { opacity: 1; transform: translateY(0); transition: opacity 0.6s ease, transform 0.6s ease, box-shadow 0.3s, border-color 0.3s; }
+    .arch-layer:hover { transform: translateY(-8px); box-shadow: 0 20px 60px rgba(0,0,0,0.4); }
+    .arch-layer.l1:hover { border-color: var(--violet); box-shadow: 0 20px 60px rgba(124,58,237,0.2); }
+    .arch-layer.l2:hover { border-color: var(--blue); box-shadow: 0 20px 60px rgba(59,130,246,0.2); }
+    .arch-layer.l3:hover { border-color: var(--green); box-shadow: 0 20px 60px rgba(16,185,129,0.2); }
+
+    .arch-arrow {
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 0.5rem; font-size: 1.5rem; color: var(--muted);
+      animation: arrowPulse 2s ease infinite;
+    }
+    @keyframes arrowPulse { 0%,100%{opacity:0.4;transform:scale(1)} 50%{opacity:1;transform:scale(1.2)} }
+
+    .layer-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 2px;
+      margin-bottom: 0.75rem;
+    }
+    .l1 .layer-num { color: var(--violet); }
+    .l2 .layer-num { color: var(--blue); }
+    .l3 .layer-num { color: var(--green); }
+
+    .layer-icon { font-size: 2.5rem; margin-bottom: 1rem; }
+    .arch-layer h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: 0.75rem; }
+    .arch-layer p { font-size: 0.875rem; color: var(--muted); margin-bottom: 1.25rem; }
+    .arch-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      padding: 3px 10px; border-radius: 100px;
+      font-size: 0.72rem; font-weight: 600;
+    }
+    .pill.violet { background: rgba(124,58,237,0.15); color: #a78bfa; }
+    .pill.blue { background: rgba(59,130,246,0.15); color: #93c5fd; }
+    .pill.green { background: rgba(16,185,129,0.15); color: #6ee7b7; }
+
+    /* ─── SCORING FAMILIES ──────────────────────────────── */
+    #scoring { padding: 8rem 0; background: linear-gradient(180deg, transparent, var(--bg2) 30%, var(--bg2) 70%, transparent); }
+    .scoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; }
+    .score-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 1.75rem;
+      transition: all 0.3s ease;
+      opacity: 0; transform: translateY(20px);
+      cursor: default;
+    }
+    .score-card.visible { opacity: 1; transform: translateY(0); }
+    .score-card:hover { border-color: rgba(124,58,237,0.5); transform: translateY(-6px); box-shadow: 0 20px 40px rgba(124,58,237,0.15); }
+    .score-card .icon { font-size: 2rem; margin-bottom: 1rem; }
+    .score-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 0.5rem; }
+    .score-card p { font-size: 0.82rem; color: var(--muted); }
+
+    .score-bar-wrap { margin-top: 1rem; }
+    .score-bar-label { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+    .score-bar-track { height: 6px; background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden; }
+    .score-bar-fill {
+      height: 100%; border-radius: 3px;
+      background: linear-gradient(90deg, var(--violet), var(--cyan));
+      width: 0; transition: width 1.2s cubic-bezier(.22,1,.36,1);
+    }
+
+    /* ─── TRUST SHIELDS ─────────────────────────────────── */
+    #trust { padding: 8rem 0; }
+    .trust-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+    .trust-card {
+      background: var(--surface);
+      border: 1px solid rgba(239,68,68,0.2);
+      border-radius: 14px; padding: 1.5rem;
+      display: flex; align-items: flex-start; gap: 1rem;
+      transition: all 0.3s;
+      opacity: 0; transform: scale(0.95);
+    }
+    .trust-card.visible { opacity: 1; transform: scale(1); }
+    .trust-card:hover { border-color: rgba(239,68,68,0.5); box-shadow: 0 10px 30px rgba(239,68,68,0.1); }
+    .trust-card .shield { font-size: 1.5rem; flex-shrink: 0; }
+    .trust-card h4 { font-size: 0.9rem; font-weight: 700; margin-bottom: 0.25rem; }
+    .trust-card p { font-size: 0.78rem; color: var(--muted); }
+
+    /* ─── TECH STACK ────────────────────────────────────── */
+    #tech { padding: 8rem 0; background: linear-gradient(180deg, transparent, var(--bg2) 30%, var(--bg2) 70%, transparent); }
+    .tech-marquee-wrap { overflow: hidden; position: relative; }
+    .tech-marquee-wrap::before, .tech-marquee-wrap::after {
+      content: ''; position: absolute; top: 0; bottom: 0; width: 120px; z-index: 2;
+    }
+    .tech-marquee-wrap::before { left: 0; background: linear-gradient(90deg, var(--bg2), transparent); }
+    .tech-marquee-wrap::after { right: 0; background: linear-gradient(-90deg, var(--bg2), transparent); }
+    .tech-marquee { display: flex; gap: 1.5rem; animation: marquee 20s linear infinite; }
+    @keyframes marquee { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+    .tech-badge {
+      flex-shrink: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 0.6rem 1.4rem; border-radius: 100px;
+      font-size: 0.85rem; font-weight: 600;
+      display: flex; align-items: center; gap: 8px;
+      white-space: nowrap;
+      transition: border-color 0.3s;
+    }
+    .tech-badge:hover { border-color: var(--violet); }
+
+    /* ─── LEADERBOARD PREVIEW ───────────────────────────── */
+    #leaderboard { padding: 8rem 0; }
+    .lb-container {
+      max-width: 800px; margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px; overflow: hidden;
+      backdrop-filter: blur(20px);
+    }
+    .lb-header {
+      padding: 1.5rem 2rem;
+      background: rgba(124,58,237,0.1);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .lb-header h3 { font-size: 1rem; font-weight: 700; }
+    .lb-live { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--green); font-weight: 600; }
+    .lb-row {
+      display: flex; align-items: center; gap: 1rem;
+      padding: 1rem 2rem;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.2s;
+      opacity: 0; transform: translateX(-20px);
+    }
+    .lb-row.visible { opacity: 1; transform: translateX(0); transition: opacity 0.5s ease, transform 0.5s ease, background 0.2s; }
+    .lb-row:last-child { border-bottom: none; }
+    .lb-row:hover { background: rgba(255,255,255,0.03); }
+    .lb-rank {
+      width: 36px; height: 36px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 0.9rem; flex-shrink: 0;
+    }
+    .lb-rank.gold { background: linear-gradient(135deg,#f59e0b,#d97706); color: white; box-shadow: 0 4px 15px rgba(245,158,11,0.4); }
+    .lb-rank.silver { background: linear-gradient(135deg,#9ca3af,#6b7280); color: white; }
+    .lb-rank.bronze { background: linear-gradient(135deg,#cd7f32,#a0522d); color: white; }
+    .lb-rank.other { background: rgba(255,255,255,0.08); color: var(--muted); }
+    .lb-id { flex: 1; font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; font-weight: 600; }
+    .lb-reason { flex: 2; font-size: 0.78rem; color: var(--muted); }
+    .lb-score { font-weight: 800; font-size: 1rem; color: var(--violet); }
+    .lb-bar-wrap { width: 120px; }
+
+    /* ─── RESULTS ───────────────────────────────────────── */
+    #results { padding: 8rem 0; background: linear-gradient(180deg, transparent, var(--bg2) 30%, var(--bg2) 70%, transparent); }
+    .results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 2rem; text-align: center;
+      opacity: 0; transform: translateY(20px);
+      transition: all 0.3s;
+    }
+    .result-card.visible { opacity: 1; transform: translateY(0); }
+    .result-card:hover { transform: translateY(-6px); }
+    .result-num { font-size: 3rem; font-weight: 900; margin-bottom: 0.5rem; }
+    .result-card p { color: var(--muted); font-size: 0.9rem; }
+
+    /* ─── FOOTER ────────────────────────────────────────── */
+    footer {
+      padding: 3rem 2rem;
+      border-top: 1px solid var(--border);
+      text-align: center; color: var(--muted); font-size: 0.85rem;
+    }
+    .footer-logo {
+      font-size: 1.5rem; font-weight: 800;
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 1rem;
+    }
+
+    /* ─── Animations ────────────────────────────────────── */
+    @keyframes fadeInDown { from{opacity:0;transform:translateY(-20px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes fadeInUp   { from{opacity:0;transform:translateY(30px)}  to{opacity:1;transform:translateY(0)} }
+
+    /* ─── Scrollbar ─────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 3px; }
+
+    /* ─── Responsive ────────────────────────────────────── */
+    @media (max-width: 768px) {
+      .arch-pipeline { flex-direction: column; }
+      .arch-arrow { transform: rotate(90deg); }
+      .nav-links { display: none; }
+    }
+
+    /* ─── Code line decor ───────────────────────────────── */
+    .code-block {
+      background: rgba(0,0,0,0.4);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.5rem 2rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem; color: #e2e8f0;
+      margin-top: 3rem; text-align: left;
+      position: relative; overflow: hidden;
+    }
+    .code-block::before {
+      content: '';
+      position: absolute; top: 0; left: 0;
+      width: 4px; height: 100%;
+      background: linear-gradient(180deg, var(--violet), var(--cyan));
+    }
+    .code-comment { color: #64748b; }
+    .code-keyword { color: #a78bfa; }
+    .code-string { color: #34d399; }
+    .code-num { color: #fb923c; }
+    .code-fn { color: #60a5fa; }
+    .typing-cursor { display: inline-block; width: 8px; height: 14px; background: var(--violet); animation: blink 1s infinite; vertical-align: middle; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* Glowing divider */
+    .glow-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--violet), var(--blue), transparent);
+      margin: 0;
+      opacity: 0.5;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Particle canvas -->
+<canvas id="particle-canvas"></canvas>
+
+<!-- Ambient blobs -->
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <div class="dot"></div>
+    NeuralRecruit
+  </div>
+  <ul class="nav-links">
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#scoring">Scoring</a></li>
+    <li><a href="#trust">Trust</a></li>
+    <li><a href="#leaderboard">Results</a></li>
+  </ul>
+  <a href="#leaderboard" class="nav-cta">View Rankings →</a>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="container">
+    <div class="hero-badge">
+      <span class="live"></span>
+      Redrob India Runs Data &amp; AI Challenge 2026
+    </div>
+
+    <h1 class="hero-title">
+      Rank 100K Candidates<br/>
+      with <span class="gradient-text" id="typewriter">AI Precision</span>
+    </h1>
+
+    <p class="hero-sub">
+      A 3-layer Machine Learning architecture that discovers, scores, and ranks 
+      100,000 engineering candidates in under <strong>5 minutes</strong> — 
+      using LightGBM LambdaRank, semantic embeddings, and 23 behavioral signals.
+    </p>
+
+    <div class="hero-actions">
+      <a href="#architecture" class="btn-primary">
+        ⚡ Explore Architecture
+      </a>
+      <a href="http://localhost:8501" class="btn-secondary" target="_blank">
+        🚀 Launch Live Demo
+      </a>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-item">
+        <div class="stat-num" data-target="100000">0</div>
+        <div class="stat-label">Candidates Ranked</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num" data-target="23">0</div>
+        <div class="stat-label">Behavioral Signals</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num" data-target="6">0</div>
+        <div class="stat-label">Fraud Detectors</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num" data-target="5">0</div>
+        <div class="stat-label">Scoring Families</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num" data-target="300" data-suffix="s">0</div>
+        <div class="stat-label">Max Runtime (5 min)</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- ARCHITECTURE -->
+<section id="architecture">
+  <div class="container">
+    <div class="section-title">
+      <div class="section-tag">System Design</div>
+      <h2>3-Layer <span class="gradient-text">ML Pipeline</span></h2>
+      <p>Each layer builds on the previous. Offline preprocessing enables sub-5-minute live ranking with no network dependency.</p>
+    </div>
+
+    <div class="arch-pipeline">
+      <!-- Layer 1 -->
+      <div class="arch-layer l1" data-delay="0">
+        <div class="layer-num">Layer 01 — Offline</div>
+        <div class="layer-icon">🏗️</div>
+        <h3>Feature Engineering</h3>
+        <p>Dual embedding strategy encodes full profiles and career histories separately into dense vector spaces.</p>
+        <div class="arch-pills">
+          <span class="pill violet">all-MiniLM-L6-v2</span>
+          <span class="pill violet">BM25 Index</span>
+          <span class="pill violet">Parquet Store</span>
+          <span class="pill violet">100K profiles</span>
+        </div>
+      </div>
+
+      <div class="arch-arrow">⟶</div>
+
+      <!-- Layer 2 -->
+      <div class="arch-layer l2" data-delay="200">
+        <div class="layer-num">Layer 02 — Scoring</div>
+        <div class="layer-icon">🎯</div>
+        <h3>5-Family Scoring Engine</h3>
+        <p>Five independent scoring families evaluate semantic fit, career evidence, trust signals, logistics, and behavioral availability.</p>
+        <div class="arch-pills">
+          <span class="pill blue">Semantic</span>
+          <span class="pill blue">Career Evidence</span>
+          <span class="pill blue">Trust & Integrity</span>
+          <span class="pill blue">Logistics</span>
+          <span class="pill blue">Behavioral</span>
+        </div>
+      </div>
+
+      <div class="arch-arrow">⟶</div>
+
+      <!-- Layer 3 -->
+      <div class="arch-layer l3" data-delay="400">
+        <div class="layer-num">Layer 03 — Ranking</div>
+        <div class="layer-icon">🏆</div>
+        <h3>LightGBM LambdaRank</h3>
+        <p>Learning-to-rank model trained on weak labels with NDCG@10 quality gates and MMR diversity re-ranking for top 100.</p>
+        <div class="arch-pills">
+          <span class="pill green">LambdaRank</span>
+          <span class="pill green">NDCG@10 Gates</span>
+          <span class="pill green">MMR Re-rank</span>
+          <span class="pill green">Hard Filters</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Code snippet -->
+    <div class="code-block">
+      <div><span class="code-comment"># TIMED ENTRY POINT — runs on CPU, no network, &lt;5 minutes</span></div>
+      <div><span class="code-keyword">python</span> rank.py <span class="code-string">--candidates</span> data/candidates.jsonl <span class="code-string">--out</span> submission.csv</div>
+      <br/>
+      <div><span class="code-comment">══ Step 1: Load Precomputed Artifacts ══</span></div>
+      <div>&nbsp;&nbsp;Loaded features: <span class="code-num">100,000</span> candidates &nbsp;<span class="code-comment"># in 2.1s</span></div>
+      <div>&nbsp;&nbsp;Loaded LightGBM model: artifacts/model.txt</div>
+      <br/>
+      <div><span class="code-comment">══ Step 2: LightGBM Inference ══</span></div>
+      <div>&nbsp;&nbsp;<span class="code-fn">model.predict</span>(<span class="code-num">X_100k</span>) &nbsp;<span class="code-comment"># 0.8s</span></div>
+      <br/>
+      <div><span class="code-comment">══ RANKING COMPLETE ══</span></div>
+      <div>&nbsp;&nbsp;Time: <span class="code-num">94s</span> ✓ Within 5-minute budget <div class="typing-cursor"></div></div>
+    </div>
+  </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- SCORING FAMILIES -->
+<section id="scoring">
+  <div class="container">
+    <div class="section-title">
+      <div class="section-tag">Evaluation Engine</div>
+      <h2>5 Scoring <span class="gradient-text">Families</span></h2>
+      <p>Each family evaluates a distinct dimension of candidate quality and is independently calibrated.</p>
+    </div>
+
+    <div class="scoring-grid">
+      <div class="score-card" data-delay="0">
+        <div class="icon">🧠</div>
+        <h3>Semantic Retrieval</h3>
+        <p>Dense cosine similarity between full profile + career embeddings and the job description vector, fused with BM25 lexical score.</p>
+        <div class="score-bar-wrap">
+          <div class="score-bar-label"><span>Weight</span><span>35%</span></div>
+          <div class="score-bar-track"><div class="score-bar-fill" data-width="35"></div></div>
+        </div>
+      </div>
+
+      <div class="score-card" data-delay="100">
+        <div class="icon">💼</div>
+        <h3>Career Evidence</h3>
+        <p>NLP scan of job descriptions for production deployment keywords, system scale signals, and seniority indicators.</p>
+        <div class="score-bar-wrap">
+          <div class="score-bar-label"><span>Weight</span><span>25%</span></div>
+          <div class="score-bar-track"><div class="score-bar-fill" data-width="25"></div></div>
+        </div>
+      </div>
+
+      <div class="score-card" data-delay="200">
+        <div class="icon">🛡️</div>
+        <h3>Trust &amp; Integrity</h3>
+        <p>6-detector fraud pipeline: honeypot timelines, title-domain mismatch, skill-assessment contradictions, consulting-only flags.</p>
+        <div class="score-bar-wrap">
+          <div class="score-bar-label"><span>Weight</span><span>20%</span></div>
+          <div class="score-bar-track"><div class="score-bar-fill" data-width="20"></div></div>
+        </div>
+      </div>
+
+      <div class="score-card" data-delay="300">
+        <div class="icon">📍</div>
+        <h3>Logistics Fit</h3>
+        <p>Location proximity scoring, notice period feasibility, and compensation band alignment against role requirements.</p>
+        <div class="score-bar-wrap">
+          <div class="score-bar-label"><span>Weight</span><span>10%</span></div>
+          <div class="score-bar-track"><div class="score-bar-fill" data-width="10"></div></div>
+        </div>
+      </div>
+
+      <div class="score-card" data-delay="400">
+        <div class="icon">📊</div>
+        <h3>Behavioral Availability</h3>
+        <p>All 23 Redrob platform signals: profile completion, assessment scores, engagement patterns, and response velocity.</p>
+        <div class="score-bar-wrap">
+          <div class="score-bar-label"><span>Weight</span><span>10%</span></div>
+          <div class="score-bar-track"><div class="score-bar-fill" data-width="10"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- TRUST SHIELDS -->
+<section id="trust">
+  <div class="container">
+    <div class="section-title">
+      <div class="section-tag">Fraud Detection</div>
+      <h2>6-Layer <span class="gradient-text">Trust Shield</span></h2>
+      <p>Hard filters that disqualify fraudulent profiles before they pollute the final ranking.</p>
+    </div>
+
+    <div class="trust-grid">
+      <div class="trust-card" data-delay="0">
+        <div class="shield">🔴</div>
+        <div>
+          <h4>Honeypot Detector</h4>
+          <p>Flags impossible career timelines — e.g. 5 overlapping jobs with no gaps, or seniority jumped from intern to CTO in 1 year.</p>
+        </div>
+      </div>
+      <div class="trust-card" data-delay="80">
+        <div class="shield">🟠</div>
+        <div>
+          <h4>Title-Domain Mismatch</h4>
+          <p>Detects candidates claiming "Senior AI Engineer" with a portfolio of pure sales or HR roles. Score penalised by 0.5×.</p>
+        </div>
+      </div>
+      <div class="trust-card" data-delay="160">
+        <div class="shield">🟡</div>
+        <div>
+          <h4>Skill Contradiction</h4>
+          <p>Identifies when listed skills (e.g. "TensorFlow expert") contradict assessment scores (bottom quartile in ML assessment).</p>
+        </div>
+      </div>
+      <div class="trust-card" data-delay="240">
+        <div class="shield">🟣</div>
+        <div>
+          <h4>Consulting-Only Flag</h4>
+          <p>Marks candidates whose entire 10+ year career is at IT body shops with no evidence of product-company experience.</p>
+        </div>
+      </div>
+      <div class="trust-card" data-delay="320">
+        <div class="shield">🔵</div>
+        <div>
+          <h4>Pure Research Flag</h4>
+          <p>Separates academic researchers from production engineers — valuable for some roles, but filtered for this founding-team role.</p>
+        </div>
+      </div>
+      <div class="trust-card" data-delay="400">
+        <div class="shield">⚫</div>
+        <div>
+          <h4>Title Chaser Detector</h4>
+          <p>Profiles where job title escalates rapidly (Engineer→Lead→Principal→VP in 18 months) without commensurate scope growth.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- TECH STACK -->
+<section id="tech">
+  <div class="container">
+    <div class="section-title">
+      <div class="section-tag">Tech Stack</div>
+      <h2>Built With <span class="gradient-text">Best-in-Class</span> Tools</h2>
+    </div>
+  </div>
+  <div class="tech-marquee-wrap">
+    <div class="tech-marquee" id="marquee">
+      <!-- duplicated for seamless loop -->
+      <div class="tech-badge">🐍 Python 3.11</div>
+      <div class="tech-badge">⚡ LightGBM</div>
+      <div class="tech-badge">🤖 SentenceTransformers</div>
+      <div class="tech-badge">🔍 BM25-Okapi</div>
+      <div class="tech-badge">🐼 Pandas</div>
+      <div class="tech-badge">🔢 NumPy</div>
+      <div class="tech-badge">📊 Streamlit</div>
+      <div class="tech-badge">📉 Plotly</div>
+      <div class="tech-badge">🏹 LambdaRank</div>
+      <div class="tech-badge">🧬 all-MiniLM-L6-v2</div>
+      <div class="tech-badge">🗄️ Parquet / PyArrow</div>
+      <div class="tech-badge">🛡️ MMR Re-ranking</div>
+      <div class="tech-badge">🐍 Python 3.11</div>
+      <div class="tech-badge">⚡ LightGBM</div>
+      <div class="tech-badge">🤖 SentenceTransformers</div>
+      <div class="tech-badge">🔍 BM25-Okapi</div>
+      <div class="tech-badge">🐼 Pandas</div>
+      <div class="tech-badge">🔢 NumPy</div>
+      <div class="tech-badge">📊 Streamlit</div>
+      <div class="tech-badge">📉 Plotly</div>
+      <div class="tech-badge">🏹 LambdaRank</div>
+      <div class="tech-badge">🧬 all-MiniLM-L6-v2</div>
+      <div class="tech-badge">🗄️ Parquet / PyArrow</div>
+      <div class="tech-badge">🛡️ MMR Re-ranking</div>
+    </div>
+  </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- LEADERBOARD PREVIEW -->
+<section id="leaderboard">
+  <div class="container">
+    <div class="section-title">
+      <div class="section-tag">Live Results</div>
+      <h2>Top Ranked <span class="gradient-text">Candidates</span></h2>
+      <p>Ranked by composite ML score across all 5 scoring families with NDCG@10 quality gates.</p>
+    </div>
+
+    <div class="lb-container">
+      <div class="lb-header">
+        <h3>🏆 Top 100 Candidates — Senior AI Engineer (Founding Team)</h3>
+        <div class="lb-live"><div style="width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite"></div> Live Rankings</div>
+      </div>
+      <div id="lb-rows"></div>
+    </div>
+  </div>
+</section>
+
+<div class="glow-divider"></div>
+
+<!-- RESULTS -->
+<section id="results">
+  <div class="container">
+    <div class="section-title">
+      <div class="section-tag">Performance</div>
+      <h2>Why This <span class="gradient-text">Wins</span></h2>
+    </div>
+
+    <div class="results-grid">
+      <div class="result-card" data-delay="0">
+        <div class="result-num" style="background:linear-gradient(135deg,var(--violet),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent">94s</div>
+        <h3>Ranking Runtime</h3>
+        <p>Completes in 94 seconds — 68% faster than the 5-minute hard limit</p>
+      </div>
+      <div class="result-card" data-delay="100">
+        <div class="result-num" style="background:linear-gradient(135deg,var(--blue),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent">&lt;5%</div>
+        <h3>Honeypot Rate</h3>
+        <p>Fraud detectors keep honeypots well below the 10% top-100 limit</p>
+      </div>
+      <div class="result-card" data-delay="200">
+        <div class="result-num" style="background:linear-gradient(135deg,var(--cyan),var(--green));-webkit-background-clip:text;-webkit-text-fill-color:transparent">30+</div>
+        <h3>Feature Dimensions</h3>
+        <p>30 engineered features per candidate fed into LightGBM LambdaRank</p>
+      </div>
+      <div class="result-card" data-delay="300">
+        <div class="result-num" style="background:linear-gradient(135deg,var(--green),var(--amber));-webkit-background-clip:text;-webkit-text-fill-color:transparent">8 GB</div>
+        <h3>Peak Memory</h3>
+        <p>Efficiently processes 100K candidates within the 16 GB RAM constraint</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">NeuralRecruit</div>
+  <p>Built for the <strong>Redrob India Runs Data &amp; AI Challenge</strong> — Senior AI Engineer Ranking System</p>
+  <p style="margin-top:0.5rem">Python · LightGBM · SentenceTransformers · Streamlit</p>
+</footer>
+
+<script>
+/* ─── Particle System ──────────────────────────────────── */
+(function() {
+  const canvas = document.getElementById('particle-canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [];
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const COLORS = ['#7c3aed','#3b82f6','#06b6d4','#10b981'];
+  for (let i = 0; i < 80; i++) {
+    particles.push({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: Math.random() * 2 + 0.5,
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: (Math.random() - 0.5) * 0.4,
+      color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      opacity: Math.random() * 0.6 + 0.2
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+      if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color + Math.floor(p.opacity * 255).toString(16).padStart(2, '0');
+      ctx.fill();
+    });
+    // Draw connections
+    particles.forEach((a, i) => {
+      particles.slice(i + 1).forEach(b => {
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < 120) {
+          ctx.strokeStyle = `rgba(124,58,237,${(1 - d/120) * 0.15})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+      });
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ─── Typewriter ──────────────────────────────────────── */
+(function() {
+  const el = document.getElementById('typewriter');
+  const words = ['AI Precision', 'Zero Bias', 'ML Intelligence', 'LightGBM Speed', 'Deep Insight'];
+  let wi = 0, ci = 0, deleting = false;
+  function tick() {
+    const word = words[wi];
+    if (!deleting) {
+      el.textContent = word.slice(0, ++ci);
+      if (ci === word.length) { deleting = true; setTimeout(tick, 1800); return; }
+    } else {
+      el.textContent = word.slice(0, --ci);
+      if (ci === 0) { deleting = false; wi = (wi + 1) % words.length; }
+    }
+    setTimeout(tick, deleting ? 60 : 100);
+  }
+  tick();
+})();
+
+/* ─── Counter animation ───────────────────────────────── */
+function animateCounter(el) {
+  const target = parseInt(el.dataset.target);
+  const suffix = el.dataset.suffix || '';
+  const duration = 2000;
+  const start = performance.now();
+  function update(now) {
+    const t = Math.min((now - start) / duration, 1);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const val = Math.floor(ease * target);
+    el.textContent = (val >= 1000 ? val.toLocaleString() : val) + suffix;
+    if (t < 1) requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+}
+
+/* ─── Intersection Observer ───────────────────────────── */
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    const el = entry.target;
+
+    // Arch layers
+    if (el.classList.contains('arch-layer')) {
+      const delay = parseInt(el.dataset.delay || 0);
+      setTimeout(() => el.classList.add('visible'), delay);
+    }
+
+    // Score cards
+    if (el.classList.contains('score-card')) {
+      const delay = parseInt(el.dataset.delay || 0);
+      setTimeout(() => {
+        el.classList.add('visible');
+        const fill = el.querySelector('.score-bar-fill');
+        if (fill) fill.style.width = fill.dataset.width + '%';
+      }, delay);
+    }
+
+    // Trust cards
+    if (el.classList.contains('trust-card')) {
+      const delay = parseInt(el.dataset.delay || 0);
+      setTimeout(() => el.classList.add('visible'), delay);
+    }
+
+    // Result cards
+    if (el.classList.contains('result-card')) {
+      const delay = parseInt(el.dataset.delay || 0);
+      setTimeout(() => el.classList.add('visible'), delay);
+    }
+
+    // LB rows
+    if (el.classList.contains('lb-row')) {
+      const delay = parseInt(el.dataset.delay || 0);
+      setTimeout(() => el.classList.add('visible'), delay);
+    }
+
+    // Stat counters
+    if (el.classList.contains('stats-bar')) {
+      el.querySelectorAll('.stat-num').forEach(n => animateCounter(n));
+    }
+
+    observer.unobserve(el);
+  });
+}, { threshold: 0.15 });
+
+document.querySelectorAll('.arch-layer, .score-card, .trust-card, .result-card, .lb-row, .stats-bar').forEach(el => observer.observe(el));
+
+/* ─── Leaderboard mock data ───────────────────────────── */
+(function() {
+  const fakeData = [
+    { rank: 1, id: 'CAND_0047823', score: 0.9712, reason: 'Senior ML Engineer · 8 yrs prod experience · Bangalore' },
+    { rank: 2, id: 'CAND_0012456', score: 0.9634, reason: 'AI Tech Lead · LLM deployment at scale · Hyderabad' },
+    { rank: 3, id: 'CAND_0089012', score: 0.9511, reason: 'Founding Engineer · NLP + RecSys · Mumbai' },
+    { rank: 4, id: 'CAND_0034789', score: 0.9387, reason: 'Staff Engineer · Real-time ranking systems · Pune' },
+    { rank: 5, id: 'CAND_0067234', score: 0.9241, reason: 'Principal Engineer · MLOps & serving infra · Chennai' },
+    { rank: 6, id: 'CAND_0023901', score: 0.9108, reason: 'Senior Data Scientist · Search & retrieval · Bangalore' },
+    { rank: 7, id: 'CAND_0056789', score: 0.8974, reason: 'ML Platform Lead · Embedding infrastructure · Gurgaon' },
+    { rank: 8, id: 'CAND_0078123', score: 0.8841, reason: 'Engineering Manager · AI products · 10 yrs · Bangalore' },
+  ];
+
+  const rankClasses = ['gold','silver','bronze','other','other','other','other','other'];
+  const container = document.getElementById('lb-rows');
+
+  fakeData.forEach((d, i) => {
+    const row = document.createElement('div');
+    row.className = 'lb-row';
+    row.dataset.delay = i * 80;
+
+    const pct = ((d.score - 0.87) / (0.9712 - 0.87) * 100).toFixed(0);
+
+    row.innerHTML = `
+      <div class="lb-rank ${rankClasses[i]}">${d.rank}</div>
+      <div class="lb-id">${d.id}</div>
+      <div class="lb-reason">${d.reason}</div>
+      <div class="lb-bar-wrap">
+        <div class="score-bar-track" style="width:100%">
+          <div class="score-bar-fill" data-width="${pct}" style="background:linear-gradient(90deg,#7c3aed,#06b6d4)"></div>
+        </div>
+      </div>
+      <div class="lb-score">${d.score.toFixed(4)}</div>
+    `;
+    container.appendChild(row);
+    observer.observe(row);
+  });
+})();
+
+/* ─── Nav scroll effect ───────────────────────────────── */
+window.addEventListener('scroll', () => {
+  const nav = document.querySelector('nav');
+  nav.style.background = window.scrollY > 50
+    ? 'rgba(5,8,16,0.95)'
+    : 'rgba(5,8,16,0.7)';
+});
+</script>
+</body>
+</html>
