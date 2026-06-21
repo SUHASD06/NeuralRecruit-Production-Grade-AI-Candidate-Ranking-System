@@ -31,3 +31,17 @@ Thumbs.db
 
 # Model cache
 .cache/
+
+# Node.js dependencies
+node_modules/
+
+# Legacy/Archive Folder
+archive/
+
+# Temporary / testing files
+*.log
+test_bullets.*
+test.*
+~$*.pptx
+neuralrecruit_final_v2.pptx
+
